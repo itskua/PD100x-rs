@@ -25,7 +25,18 @@ Testing covered a Maono PD100X with USB ID `352f:010c` and firmware `1.0.9` on L
 
 ## Download
 
-Prebuilt binaries for Linux, macOS, and Windows are published on the [Releases](https://github.com/itskua/PD100x-rs/releases) page whenever a `v*` tag is pushed.
+Prebuilt packages are published on the [Releases](https://github.com/itskua/PD100x-rs/releases) page whenever a `v*` tag is pushed:
+
+- Linux: `.AppImage`, `.flatpak`, `.deb`, `.rpm`, and `.tar.gz`.
+- macOS: `.dmg` and `.tar.gz`.
+- Windows: `.msi` and `.zip`.
+
+Install the Flatpak bundle with:
+
+```bash
+flatpak install --user PD100x-rs-*-linux-x86_64.flatpak
+flatpak run com.pd100x.rs
+```
 
 ## Build from source
 
@@ -50,7 +61,7 @@ cargo test
 
 ## Linux device permissions
 
-If opening `/dev/hidraw*` fails with permission denied on Linux, install a udev rule for vendor ID `352f` and reload udev:
+The `.deb` and `.rpm` packages install the udev rule automatically. For `.AppImage`, `.flatpak`, or source builds, install a udev rule for vendor ID `352f` and reload udev if opening `/dev/hidraw*` fails with permission denied:
 
 ```bash
 echo 'KERNEL=="hidraw*", ATTRS{idVendor}=="352f", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/99-maono-pd100x.rules

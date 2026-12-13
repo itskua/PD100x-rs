@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PD100x-rs
+Comment=Desktop controller for the Maono PD100X USB microphone
+Exec=pd100x
+Icon=com.pd100x.rs
+Categories=AudioVideo;Audio;Mixer;
+Terminal=false
+StartupWMClass=com.pd100x.rs

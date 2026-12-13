@@ -1,0 +1,23 @@
+name: pd100x-rs
+arch: amd64
+platform: linux
+version: "${VERSION}"
+section: sound
+priority: optional
+maintainer: "Kowala <91186165+itskua@users.noreply.github.com>"
+description: "Desktop controller for the Maono PD100X USB microphone."
+homepage: "https://github.com/itskua/PD100x-rs"
+license: "MIT"
+contents:
+  - src: target/release/pd100x
+    dst: /usr/bin/pd100x
+    file_info:
+      mode: 0755
+  - src: packaging/com.pd100x.rs.desktop
+    dst: /usr/share/applications/com.pd100x.rs.desktop
+  - src: assets/pd100x_rs_icon.png
+    dst: /usr/share/icons/hicolor/512x512/apps/com.pd100x.rs.png
+  - src: packaging/99-maono-pd100x.rules
+    dst: /usr/lib/udev/rules.d/99-maono-pd100x.rules
+  - src: LICENSE
+    dst: /usr/share/licenses/pd100x-rs/LICENSE

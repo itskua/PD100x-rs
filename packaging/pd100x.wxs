@@ -1,0 +1,52 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="PD100x-rs"
+    Manufacturer="Kowala"
+    Version="$(var.Version)"
+    UpgradeCode="E4B8A2D7-9F41-4A1E-8C2D-7B5F3E6A1001"
+    Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of PD100x-rs is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon.ico" SourceFile="assets\pd100x_rs_icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PD100x-rs">
+        <Component Id="MainExecutable" Guid="A7D29F4C-2B8E-4193-9E04-12C8F6A50101">
+          <File Id="Pd100xExe" Source="target\release\pd100x.exe" KeyPath="yes" />
+        </Component>
+        <Component Id="Docs" Guid="B8E3A05D-3C9F-42A4-AF15-23D907B60202">
+          <File Id="ReadmeMd" Source="README.md" />
+          <File Id="LicenseFile" Source="LICENSE" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="C9F4B16E-4D0A-43B5-B026-34EA18C70303">
+        <Shortcut
+          Id="AppStartMenuShortcut"
+          Name="PD100x-rs"
+          Description="Desktop controller for the Maono PD100X USB microphone"
+          Target="[INSTALLFOLDER]pd100x.exe"
+          WorkingDirectory="INSTALLFOLDER"
+          Icon="AppIcon.ico" />
+        <RegistryValue
+          Root="HKCU"
+          Key="Software\PD100x-rs"
+          Name="Installed"
+          Type="integer"
+          Value="1"
+          KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="PD100x-rs" Level="1">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="Docs" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

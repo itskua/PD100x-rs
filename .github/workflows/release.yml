@@ -22,21 +22,15 @@ jobs:
         include:
           - os: ubuntu-latest
             target: linux-x86_64
-            bin: pd100x
-            ext: tar.gz
           - os: macos-latest
             target: macos-arm64
-            bin: pd100x
-            ext: tar.gz
           - os: windows-latest
             target: windows-x86_64
-            bin: pd100x.exe
-            ext: zip
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Linux dependencies
+      - name: Install Linux build and packaging tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -46,7 +40,11 @@ jobs:
             libfontconfig1-dev \
             libfreetype-dev \
             libvulkan-dev \
-            pkg-config
+            pkg-config \
+            flatpak \
+            flatpak-builder \
+            desktop-file-utils \
+            file
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
@@ -61,35 +59,135 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked
 
-      - name: Package release archive (Unix)
-        if: runner.os != 'Windows'
+      - name: Package Linux releases (tar.gz, AppImage, deb, rpm, flatpak)
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          TAG="${GITHUB_REF_NAME:-dev}"
-          STAGE="PD100x-rs-${TAG}-${{ matrix.target }}"
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME:-v0.1.0}"
+          VERSION="${TAG#v}"
+          VERSION="${VERSION%%-*}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || VERSION="0.1.0"
+          export VERSION
+          mkdir -p dist
+
+          # 1. Portable tar.gz
+          STAGE="PD100x-rs-${TAG}-linux-x86_64"
           mkdir -p "dist/${STAGE}"
-          cp "target/release/${{ matrix.bin }}" "dist/${STAGE}/"
-          cp README.md LICENSE "dist/${STAGE}/"
+          cp target/release/pd100x README.md LICENSE "dist/${STAGE}/"
           tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
           rm -rf "dist/${STAGE}"
 
-      - name: Package release archive (Windows)
+          # 2. AppImage
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/512x512/apps
+          cp target/release/pd100x AppDir/usr/bin/pd100x
+          cp packaging/com.pd100x.rs.desktop AppDir/com.pd100x.rs.desktop
+          cp packaging/com.pd100x.rs.desktop AppDir/usr/share/applications/com.pd100x.rs.desktop
+          cp assets/pd100x_rs_icon.png AppDir/com.pd100x.rs.png
+          cp assets/pd100x_rs_icon.png AppDir/.DirIcon
+          cp assets/pd100x_rs_icon.png AppDir/usr/share/icons/hicolor/512x512/apps/com.pd100x.rs.png
+          printf '#!/bin/sh\nexec "${APPDIR}/usr/bin/pd100x" "$@"\n' > AppDir/AppRun
+          chmod +x AppDir/AppRun
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "dist/PD100x-rs-${TAG}-linux-x86_64.AppImage"
+
+          # 3. .deb and .rpm via nfpm
+          mkdir -p .nfpm-bin
+          gh release download -R goreleaser/nfpm -p '*_Linux_x86_64.tar.gz' -D .nfpm-bin
+          tar -C .nfpm-bin -xzf .nfpm-bin/*_Linux_x86_64.tar.gz nfpm
+          ./.nfpm-bin/nfpm package -f packaging/nfpm.yaml -p deb -t "dist/PD100x-rs-${TAG}-linux-x86_64.deb"
+          ./.nfpm-bin/nfpm package -f packaging/nfpm.yaml -p rpm -t "dist/PD100x-rs-${TAG}-linux-x86_64.rpm"
+
+          # 4. Flatpak single-file bundle
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
+          flatpak-builder --user --force-clean --repo=flatpak-repo flatpak-build packaging/com.pd100x.rs.yml
+          flatpak build-bundle flatpak-repo "dist/PD100x-rs-${TAG}-linux-x86_64.flatpak" com.pd100x.rs
+
+      - name: Package macOS releases (tar.gz, dmg)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME:-v0.1.0}"
+          VERSION="${TAG#v}"
+          VERSION="${VERSION%%-*}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || VERSION="0.1.0"
+          mkdir -p dist
+
+          # 1. Portable tar.gz
+          STAGE="PD100x-rs-${TAG}-macos-arm64"
+          mkdir -p "dist/${STAGE}"
+          cp target/release/pd100x README.md LICENSE "dist/${STAGE}/"
+          tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
+          rm -rf "dist/${STAGE}"
+
+          # 2. .app bundle + .dmg
+          mkdir -p AppIcon.iconset
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz assets/pd100x_rs_icon.png --out "AppIcon.iconset/icon_${sz}x${sz}.png" >/dev/null
+            sz2=$((sz * 2))
+            if [ $sz2 -le 512 ]; then
+              sips -z $sz2 $sz2 assets/pd100x_rs_icon.png --out "AppIcon.iconset/icon_${sz}x${sz}@2x.png" >/dev/null
+            fi
+          done
+          cp assets/pd100x_rs_icon.png AppIcon.iconset/icon_512x512@2x.png
+          iconutil -c icns AppIcon.iconset -o AppIcon.icns
+
+          mkdir -p dmg-root/PD100x-rs.app/Contents/MacOS dmg-root/PD100x-rs.app/Contents/Resources
+          cp target/release/pd100x dmg-root/PD100x-rs.app/Contents/MacOS/pd100x
+          cp AppIcon.icns dmg-root/PD100x-rs.app/Contents/Resources/AppIcon.icns
+          cat > dmg-root/PD100x-rs.app/Contents/Info.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>PD100x-rs</string>
+            <key>CFBundleDisplayName</key><string>PD100x-rs</string>
+            <key>CFBundleIdentifier</key><string>com.pd100x.rs</string>
+            <key>CFBundleVersion</key><string>${VERSION}</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+            <key>CFBundleExecutable</key><string>pd100x</string>
+            <key>CFBundleIconFile</key><string>AppIcon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "PD100x-rs" -srcfolder dmg-root -ov -format UDZO "dist/PD100x-rs-${TAG}-macos-arm64.dmg"
+
+      - name: Package Windows releases (zip, msi)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "dev" }
-          $stage = "PD100x-rs-$tag-${{ matrix.target }}"
+          $ErrorActionPreference = "Stop"
+          $tag = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "v0.1.0" }
+          $ver = ($tag -replace '^v', '' -replace '-.*$', '')
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') { $ver = "0.1.0" }
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+
+          # 1. Portable zip
+          $stage = "PD100x-rs-$tag-windows-x86_64"
           New-Item -ItemType Directory -Force -Path "dist/$stage" | Out-Null
-          Copy-Item "target/release/${{ matrix.bin }}" "dist/$stage/"
-          Copy-Item "README.md", "LICENSE" "dist/$stage/"
+          Copy-Item "target/release/pd100x.exe", "README.md", "LICENSE" "dist/$stage/"
           Compress-Archive -Path "dist/$stage" -DestinationPath "dist/$stage.zip" -Force
           Remove-Item -Recurse -Force "dist/$stage"
 
-      - name: Upload build artifact
+          # 2. Windows MSI installer via WiX v4
+          dotnet tool install --global wix --version 4.0.6
+          $env:PATH = "$env:USERPROFILE\.dotnet\tools;$env:PATH"
+          wix build packaging\pd100x.wxs -d "Version=$ver" -arch x64 -o "dist\PD100x-rs-$tag-windows-x86_64.msi"
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: pd100x-${{ matrix.target }}
-          path: dist/*.${{ matrix.ext }}
+          path: dist/PD100x-rs-*
 
   release:
     name: Publish GitHub Release

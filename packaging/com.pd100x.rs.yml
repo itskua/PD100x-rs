@@ -1,0 +1,24 @@
+id: com.pd100x.rs
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: pd100x
+finish-args:
+  - --socket=wayland
+  - --device=dri
+  - --device=all
+  - --filesystem=xdg-config/pd100x:create
+modules:
+  - name: pd100x
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 pd100x /app/bin/pd100x
+      - install -Dm644 com.pd100x.rs.desktop /app/share/applications/com.pd100x.rs.desktop
+      - install -Dm644 pd100x_rs_icon.png /app/share/icons/hicolor/512x512/apps/com.pd100x.rs.png
+    sources:
+      - type: file
+        path: ../target/release/pd100x
+      - type: file
+        path: com.pd100x.rs.desktop
+      - type: file
+        path: ../assets/pd100x_rs_icon.png
