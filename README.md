@@ -1,7 +1,3 @@
-<p align="left">
-  <img src="assets/pd100x_rs_logo.png" alt="PD100x-rs" height="56" />
-</p>
-
 # PD100x-rs
 
 PD100x-rs is a cross-platform desktop application in Rust and [GPUI](https://github.com/zed-industries/gpui) for the Maono PD100X USB microphone. It reads and writes the microphone's internal DSP registers over USB HID on Linux, Windows, and macOS without Maono Link.
